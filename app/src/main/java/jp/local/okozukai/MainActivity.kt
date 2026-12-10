@@ -6,13 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import jp.local.okozukai.ui.LedgerApp
+import jp.local.okozukai.ui.LedgerTheme
 import jp.local.okozukai.ui.LedgerViewModel
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
@@ -21,7 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            LedgerTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LedgerApp(model)
                 }

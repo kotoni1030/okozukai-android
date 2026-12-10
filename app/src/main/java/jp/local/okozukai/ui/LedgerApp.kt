@@ -1,11 +1,11 @@
 package jp.local.okozukai.ui
 
-import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -17,16 +17,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.local.okozukai.data.local.*
 import jp.local.okozukai.model.*
-import java.time.LocalDate
 import java.time.YearMonth
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -57,19 +52,44 @@ fun yen(value: Long) = NumberFormat.getIntegerInstance(Locale.JAPAN).format(valu
     val data=state.data
     val close={ editor=null; editingId=null; editingEntry=null; editingGoal=null }
     Scaffold(
-        topBar={ TopAppBar(title={Text("お小遣い帳")}, actions={
-            TextButton(onClick={vm.tab("設定")},enabled=!state.busy && editor==null) { Text("設定") }
-        }) },
-        bottomBar={ if(editor==null) NavigationBar {
-            listOf("履歴","集計","予算","目標").forEach { name ->
-                NavigationBarItem(selected=tab==name,onClick={vm.tab(name)},enabled=!state.busy,
-                    icon={Text(if(name=="履歴") "帳" else if(name=="集計") "図" else if(name=="予算") "予" else "目")},label={Text(name)})
+        topBar = {
+            if (editor != "取引") {
+                Column {
+                    TopAppBar(
+                        title = { Text("お小遣い帳") },
+                        actions = {
+                            TextButton(onClick = { vm.tab("設定") }, enabled = !state.busy && editor == null) {
+                                Text("設定")
+                            }
+                        },
+                        expandedHeight = 56.dp,
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
-        }},
-        floatingActionButton={ if(editor==null && tab!="設定" && data!=null) FloatingActionButton(onClick={
-            if(!state.busy) { editingEntry=null; editingId=null; editor="取引" }
-        }) { Text("＋記録",Modifier.padding(horizontal=12.dp)) } },
-        snackbarHost={SnackbarHost(snack)}
+        },
+        bottomBar = { if (editor == null) LedgerNavigation(tab, !state.busy, vm::tab) },
+        floatingActionButton = {
+            if (editor == null && tab != "設定" && data != null) {
+                Button(
+                    onClick = {
+                        if (!state.busy) {
+                            editingEntry = null
+                            editingId = null
+                            editor = "取引"
+                        }
+                    },
+                    enabled = !state.busy,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("＋記録") }
+            }
+        },
+        snackbarHost = {
+            // 前の保存通知が、新しく開いた入力画面の保存ボタンに重ならないようにする。
+            if (editor == null) SnackbarHost(snack)
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             if(state.busy || state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -120,37 +140,17 @@ private fun dataEntry(rows: List<Entry>, id: String?)=rows.find { it.id==id }
     var error by remember { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
         TextButton(onClick={move(-1)},enabled=enabled && month>"1900-01") { Text("前月") }
-        TextButton(onClick={input=month; choosing=true},enabled=enabled) { Text(month) }
+        val selected = YearMonth.parse(month)
+        TextButton(onClick = { input = month; choosing = true }, enabled = enabled) {
+            Text("${selected.year}年${selected.monthValue}月", style = MaterialTheme.typography.titleSmall,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         TextButton(onClick={move(1)},enabled=enabled && month<"2199-12") { Text("翌月") }
     }
     if(choosing) AlertDialog(onDismissRequest={choosing=false},title={Text("月を選択")},text={
         Column { OutlinedTextField(input,{input=it},label={Text("月（YYYY-MM）")}); error?.let { Text(it) } }
     },confirmButton={TextButton(onClick={try { jp.local.okozukai.model.month(input); select(input); choosing=false } catch(_:Exception) { error="1900-01〜2199-12を指定してください" }}) {Text("移動")}},
         dismissButton={TextButton(onClick={choosing=false}) {Text("キャンセル")}})
-}
-@Composable private fun History(data: jp.local.okozukai.data.repository.MonthData,rows: List<Entry>,hasMore: Boolean,busy: Boolean,filter:String?,clearFilter:()->Unit,more:()->Unit,edit:(Entry)->Unit) {
-    val names=data.categories.associate { it.id to it.name }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp,0.dp,16.dp,96.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        item { Text("収入 ${yen(data.totals.income)}　支出 ${yen(data.totals.expense)}"); Text("収支 ${yen(data.totals.income-data.totals.expense)}") }
-        if(filter!=null) item { Text("絞り込み：${names[filter] ?: "カテゴリ"}"); Text("絞り込み結果 ${yen(data.categoryTotals.find { it.categoryId==filter }?.total ?: 0)}"); TextButton(onClick=clearFilter,enabled=!busy) { Text("絞り込みを解除") } }
-        if(rows.isEmpty() && !busy) item { Text("まだ記録がありません") }
-        var previous: Long?=null
-        rows.forEach { entry ->
-            if(previous!=entry.dateEpochDay) {
-                val day=data.days.find { it.dateEpochDay==entry.dateEpochDay }
-                item(key="day-${entry.dateEpochDay}") { Text(LocalDate.ofEpochDay(entry.dateEpochDay).toString(),style=MaterialTheme.typography.titleMedium)
-                    Text("日計：収入 ${yen(day?.income ?: 0)}／支出 ${yen(day?.expense ?: 0)}",style=MaterialTheme.typography.bodySmall) }
-                previous=entry.dateEpochDay
-            }
-            item(key=entry.id) { Card(Modifier.fillMaxWidth().clickable(enabled=!busy) {edit(entry)}) {
-                Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) { Text(names[entry.categoryId] ?: "カテゴリ"); if(entry.note.isNotEmpty()) Text(entry.note) }
-                    Text((if(entry.kind=="INCOME") "収入＋" else "支出−")+yen(entry.amountYen))
-                }
-            } }
-        }
-        if(hasMore) item { TextButton(onClick=more,enabled=!busy) {Text("続きを読む")} }
-    }
 }
 @Composable private fun Summary(data: jp.local.okozukai.data.repository.MonthData,select:(String)->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -222,7 +222,7 @@ private fun budgetText(budget:Long?,spent:Long):String {
         }
     }
 }
-@Composable private fun Confirm(title:String,text:String,busy:Boolean,dismiss:()->Unit,accept:()->Unit) {
+@Composable internal fun Confirm(title:String,text:String,busy:Boolean,dismiss:()->Unit,accept:()->Unit) {
     AlertDialog(onDismissRequest={if(!busy) dismiss()},title={Text(title)},text={Text(text)},
         confirmButton={TextButton(onClick=accept,enabled=!busy) {Text("確認して実行")}},
         dismissButton={TextButton(onClick=dismiss,enabled=!busy) {Text("キャンセル")}})
@@ -239,56 +239,12 @@ private fun budgetText(budget:Long?,spent:Long):String {
     }
     if(discard) Confirm("変更の破棄","入力途中の変更を破棄しますか？",busy,{discard=false}) {discard=false; close()}
 }
-@Composable private fun MoneyField(value:String,change:(String)->Unit,label:String,busy:Boolean,zero:Boolean=false,optional:Boolean=false,autoFocus:Boolean=false) {
-    val focus=remember {FocusRequester()}
-    val keyboard=LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {if(autoFocus) {focus.requestFocus(); keyboard?.show()}}
+@Composable private fun MoneyField(value:String,change:(String)->Unit,label:String,busy:Boolean,zero:Boolean=false,optional:Boolean=false) {
     var touched by rememberSaveable {mutableStateOf(false)}
     val error=if(touched && !(optional && value.isBlank())) runCatching {amount(value,zero)}.exceptionOrNull()?.message else null
     OutlinedTextField(value,{touched=true; change(it)},label={Text(label)},enabled=!busy,singleLine=true,
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),isError=error!=null,
-        supportingText={if(error!=null) Text(error)},modifier=Modifier.fillMaxWidth().focusRequester(focus))
-}
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun EntryEditor(old:Entry?,categories:List<Category>,busy:Boolean,generation:Long,
-    save:(String?,String,String,String,String,String,Long)->Unit,delete:(String,Long)->Unit,close:()->Unit) {
-    val expected=rememberSaveable {generation}
-    var kind by rememberSaveable {mutableStateOf(old?.kind ?: "EXPENSE")}
-    var money by rememberSaveable {mutableStateOf(old?.amountYen?.toString() ?: "")}
-    var category by rememberSaveable {mutableStateOf(old?.categoryId ?: "")}
-    var day by rememberSaveable {mutableStateOf(old?.let {LocalDate.ofEpochDay(it.dateEpochDay).toString()} ?: LocalDate.now().toString())}
-    var note by rememberSaveable {mutableStateOf(old?.note ?: "")}
-    var attempted by rememberSaveable {mutableStateOf(false)}
-    var removing by remember {mutableStateOf(false)}
-    val context=LocalContext.current
-    val valid=runCatching {amount(money); date(day); cleanText(note,0,200); require(category.isNotEmpty()); true}.getOrDefault(false)
-    val dirty=money!=(old?.amountYen?.toString() ?: "") || category!=(old?.categoryId ?: "") || note!=(old?.note ?: "") || kind!=(old?.kind ?: "EXPENSE") || day!=(old?.let {LocalDate.ofEpochDay(it.dateEpochDay).toString()} ?: LocalDate.now().toString())
-    EditorFrame(if(old==null) "記録を追加" else "記録を編集",busy,dirty,close) {
-        Row { listOf("EXPENSE" to "支出","INCOME" to "収入").forEach { (value,label) -> FilterChip(selected=kind==value,onClick={kind=value; category=""},label={Text(label)},enabled=!busy) } }
-        MoneyField(money,{money=it},"金額（円）",busy,autoFocus=old==null)
-        Text("カテゴリ")
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            categories.filter {it.kind==kind && (it.isActive || it.id==old?.categoryId)}.forEach { c ->
-                FilterChip(selected=category==c.id,onClick={category=c.id},label={Text(c.name)},enabled=!busy)
-            }
-        }
-        if(attempted && category.isEmpty()) Text("カテゴリを選択してください",color=MaterialTheme.colorScheme.error)
-        OutlinedButton(enabled=!busy,onClick={
-            val d=runCatching {date(day)}.getOrDefault(LocalDate.now())
-            DatePickerDialog(context,{_,y,m,v -> day=LocalDate.of(y,m+1,v).toString()},d.year,d.monthValue-1,d.dayOfMonth).apply {
-                datePicker.minDate=LocalDate.of(1900,1,1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                datePicker.maxDate=LocalDate.of(2199,12,31).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-            }.show()
-        }) {Text("日付を選ぶ")}
-        val dayError=runCatching {date(day)}.exceptionOrNull()?.message
-        OutlinedTextField(day,{day=it},label={Text("日付（YYYY-MM-DD）")},enabled=!busy,singleLine=true,isError=dayError!=null,supportingText={if(dayError!=null) Text(dayError)})
-        val noteError=runCatching {cleanText(note,0,200)}.exceptionOrNull()?.message
-        OutlinedTextField(note,{note=it},label={Text("メモ（任意）")},enabled=!busy,isError=noteError!=null,supportingText={if(noteError!=null) Text(noteError)})
-        Button(onClick={attempted=true; if(valid) save(old?.id,kind,money,category,day,note,expected)},enabled=!busy) {Text(if(busy) "保存中" else "保存")}
-        if(attempted && !valid) Text("入力内容を確認してください",color=MaterialTheme.colorScheme.error)
-        if(old!=null) TextButton(onClick={removing=true},enabled=!busy) {Text("この記録を削除")}
-    }
-    if(removing && old!=null) Confirm("記録の削除","${LocalDate.ofEpochDay(old.dateEpochDay)}の${yen(old.amountYen)}を削除します。",busy,{removing=false}) {removing=false; delete(old.id,expected)}
+        supportingText={if(error!=null) Text(error)},modifier=Modifier.fillMaxWidth())
 }
 @Composable private fun GoalEditor(old:Goal?,busy:Boolean,generation:Long,save:(String?,String,String,String,Long)->Unit,delete:(String,Long)->Unit,close:()->Unit) {
     val expected=rememberSaveable {generation}

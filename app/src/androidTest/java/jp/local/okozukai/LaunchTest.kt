@@ -23,19 +23,21 @@ class LaunchTest {
         compose.onNodeWithText("食費").performClick()
         compose.activityRule.scenario.recreate()
         compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("記録を追加")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("保存").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("支出−650円")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("支出−650円").assertIsDisplayed()
-        compose.onNodeWithText("支出−650円").performClick()
+        compose.onNodeWithText("保存").performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("−650円")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("−650円").assertIsDisplayed()
+        compose.onNodeWithText("今月の支出").assertIsDisplayed()
+        compose.onNodeWithText("650円  100.0%").assertIsDisplayed()
+        compose.onNodeWithText("−650円").performClick()
         compose.onNodeWithText("金額（円）").performTextReplacement("600")
-        compose.onNodeWithText("保存").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("支出−600円")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("保存").performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("−600円")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("＋記録").performClick()
         compose.onNodeWithText("収入").performClick()
         compose.onNodeWithText("金額（円）").performTextInput("50000")
         compose.onNodeWithText("バイト代").performClick()
-        compose.onNodeWithText("保存").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("収入＋50,000円")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("保存").performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("＋50,000円")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("予算").performClick()
         compose.onNodeWithText("予算を編集").performScrollTo().performClick()
         compose.onNodeWithText("月全体（円）").performTextInput("0")
@@ -54,7 +56,7 @@ class LaunchTest {
         compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("達成")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("達成").assertIsDisplayed()
         compose.onNodeWithText("履歴").performClick()
-        compose.onNodeWithText("支出−600円").performClick()
+        compose.onNodeWithText("−600円").performClick()
         compose.onNodeWithText("この記録を削除").performScrollTo().performClick()
         compose.onNodeWithText("確認して実行").performClick()
         compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("収支 50,000円")).fetchSemanticsNodes().isNotEmpty() }
